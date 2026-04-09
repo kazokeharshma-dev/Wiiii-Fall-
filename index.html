@@ -1,0 +1,346 @@
+<!DOCTYPE html>
+<html>
+<head>
+    <meta name="viewport" content="width=device-width,initial-scale=1">
+    <title>Test Wiiii Fall! V5</title>
+    <style>
+        body {
+            margin: 0;
+            overflow: hidden;
+            font-family: Arial;
+        }
+
+        canvas {
+            display: block
+        }
+        #menu {
+            position: fixed;
+            inset: 0;
+            background: #000;
+            display: flex;
+            flex-direction: column;
+            align-items: center;
+            justify-content: center;
+            color: #7fffd4;
+            z-index: 10;
+        }
+        #menu h1 {
+            margin-bottom: 20px;
+        }
+        .menu-btn {
+            width: 220px;
+            padding: 14px;
+            margin: 6px;
+            font-size: 18px;
+            background: #ffffff22;
+            color: #fff;
+            border: 0;
+            border-radius: 14px;
+            cursor: pointer;
+        }
+
+        .colors {
+            display: flex;
+            gap: 12px;
+            margin: 20px 0;
+        }
+        .color {
+            width: 40px;
+            height: 40px;
+            border-radius: 8px;
+            cursor: pointer;
+            border: 3px solid transparent;
+        }
+        .color.active {
+            border-color: #fff;
+        }
+        .ui {
+            position: fixed;
+            top: 15px;
+            left: 50%;
+            transform: translateX(-50%);
+            color: #7fffd4;
+            font-size: 18px;
+            text-align: center;
+        }
+        .btns {
+            position: fixed;
+            bottom: 20px;
+            left: 50%;
+            transform: translateX(-50%);
+            display: flex;
+            gap: 25px;
+        }
+        button.ctrl {
+            width: 80px;
+            height: 80px;
+            border: 0;
+            border-radius: 50%;
+            font-size: 30px;
+            font-weight: bold;
+            background: #ffffff22;
+            color: #7fffd4;
+            box-shadow: 0 6px 15px #0008;
+            cursor: pointer;
+            transition: 0.1s;
+        }
+        button.ctrl:active {
+            transform: scale(0.9);
+            background: #7fffd444;
+
+        }
+    </style>
+</head>
+<body>
+
+    <div id="menu">
+        <h1>Wiiii Fall! Game V5</h1>
+        <div class="colors">
+            <div class="color active" data-c="#7fffd4" style="background:#7fffd4"></div>
+            <div class="color" data-c="#ff3b3b" style="background:#ff3b3b"></div>
+            <div class="color" data-c="#3b82ff" style="background:#3b82ff"></div>
+            <div class="color" data-c="#ffd800" style="background:#ffd800"></div>
+            <div class="color" data-c="#c8ff00" style="background:#c8ff00"></div>
+        </div>
+        <button class="menu-btn" id="single">Single Player</button>
+        <button class="menu-btn">Online Rooms</button>
+    </div>
+
+    <canvas id="c"></canvas>
+
+    <div class="ui">
+        Score: <span id="s">0</span><br>
+        Best: <span id="b">0</span><br>
+        Falls: <span id="f">0</span>
+    </div>
+
+    <div class="btns">
+        <button class="ctrl" id="L">&#8592;</button>
+        <button class="ctrl" id="R">&#8594;</button>
+    </div>
+
+    <script>
+        const c = document.getElementById("c"), ctx = c.getContext("2d");
+        const bg = new Image();
+        bg.src = "shadow.jpg";
+
+        function rs() {
+            c.width = innerWidth; c.height = innerHeight
+        } rs(); onresize = rs;
+
+        let playerColor = "#7fffd4";
+        document.querySelectorAll(".color").forEach(el => {
+            el.onclick = ()=> {
+                document.querySelectorAll(".color").forEach(c => c.classList.remove("active"));
+                el.classList.add("active");
+                playerColor = el.dataset.c;
+            };
+        });
+
+        let gameStarted = false;
+        let score = 0, best = 0, camX = 0, falls = 0, level = 1;
+
+        const player = {
+            x: 160,
+            y: 0,
+            s: 22,
+            vx: 0,
+            vy: 0,
+            color: playerColor
+        };
+        const gravity = 0.65, jump=-15;
+        let L = 0, R = 0;
+
+        function hold(id, set) {
+            let b = document.getElementById(id);
+            b.ontouchstart = e => {
+                e.preventDefault(); set(1)};
+            b.ontouchend = e => {
+                e.preventDefault(); set(0)};
+            b.onmousedown = ()=>set(1);
+            b.onmouseup = b.onmouseleave = ()=>set(0);
+        }
+        hold("L", v=>L = v); hold("R", v=>R = v);
+
+        const plats = [], particles = [];
+
+        const dontTouchSound = new Audio("dont_touch.mp3");
+
+        const startPlat = {
+            x: 80,
+            y: 350,
+            w: 220,
+            h: 20,
+            type: 0
+        };
+        player.y = startPlat.y-player.s;
+
+        let flash = true;
+        setInterval(()=> {
+            flash=!flash;
+        }, 1000);
+
+        for (let i = 0; i < 40; i++) {
+            let type = i%5 == 4?3: i%4;
+            plats.push({
+                x: i*200+400,
+                y: 260+Math.random()*220,
+                w: type === 3?200: 120,
+                h: 18,
+                t: type,
+                dir: 1,
+                off: Math.random()*100,
+                state: 0,
+                timer: 0
+            });
+        }
+
+        document.getElementById("single").onclick = ()=> {
+            document.getElementById("menu").style.display = "none";
+            player.color = playerColor;
+            gameStarted = true;
+        };
+
+        function spawnDust() {
+            for (let i = 0; i < 8; i++) {
+                particles.push({
+                    x: player.x+player.s/2, y: player.y+player.s, vx: (Math.random()-0.5)*3, vy: -Math.random()*2, a: 1, type: "dust"
+                });
+            }
+        }
+
+        function loop() {
+            if (!gameStarted) {
+                requestAnimationFrame(loop); return;
+            }
+
+            if (L)player.vx -= 0.6;
+            if (R)player.vx += 0.6;
+            player.vx *= 0.9;
+            player.vy += gravity;
+            player.x += player.vx;
+            player.y += player.vy;
+
+            if (player.x+player.s > startPlat.x && player.x < startPlat.x+startPlat.w &&
+                player.y+player.s > startPlat.y && player.y+player.s < startPlat.y+20 && player.vy > 0) {
+                player.y = startPlat.y-player.s;
+                player.vy = jump;
+                spawnDust();
+            }
+
+            plats.forEach(p => {
+
+                if (p.t === 3) {
+                    if (player.x+player.s > p.x && player.x < p.x+p.w &&
+                        player.y+player.s > p.y && player.y < p.y+p.h && player.vy > 0 && p.state === 0) {
+                        p.state = 1;
+                        p.timer = Date.now();
+                        player.y = p.y-player.s;
+                        player.vy = jump;
+                        spawnDust();
+
+                        dontTouchSound.play();
+                    }
+                    if (p.state === 1 && Date.now()-p.timer > 3000) {
+                        p.state = 2; p.timer = Date.now();
+                    }
+                    if (p.state === 2 && Date.now()-p.timer > 3000) {
+                        p.state = 0;
+                    }
+                } else {
+
+                    if (player.x+player.s > p.x && player.x < p.x+p.w &&
+                        player.y+player.s > p.y && player.y < p.y+p.h && player.vy > 0) {
+                        player.y = p.y-player.s;
+                        player.vy = jump;
+                        spawnDust();
+                    }
+                }
+
+                if (p.t == 1) {
+                    p.x += 2*p.dir; if (p.x > 1000 || p.x < 200)p.dir*=-1;
+                }
+                if (p.t == 2) {
+                    p.y += 1.5*p.dir; if (p.y > 400 || p.y < 150)p.dir*=-1;
+                }
+            });
+
+            particles.push({
+                x: player.x+player.s/2,
+                y: player.y+player.s/2,
+                vx: 0,
+                vy: 0,
+                a: 0.4,
+                type: "tail"
+            });
+
+            if (player.y > innerHeight+200) {
+                best = Math.max(best, score);
+                score = 0;
+                player.x = 160; player.y = startPlat.y-player.s;
+                player.vx = player.vy = 0;
+                falls++;
+                if (falls >= 10 && level === 1) {
+                    level = 2; player.color = "#ffffff"; alert("Final gate🌀");
+                }
+            }
+
+            camX = player.x-150;
+            score = Math.max(0, Math.floor((player.x-startPlat.x)/10));
+
+            ctx.clearRect(0, 0, c.width, c.height);
+            //
+            const bgSize = 400;
+            //background_speed
+            let offsetX = -camX * 0.4;
+            //⚠️
+            for (let x = offsetX % bgSize - bgSize; x < c.width; x += bgSize) {
+                for (let y = 0; y < c.height; y += bgSize) {
+                    ctx.drawImage(bg, x, y, bgSize, bgSize);
+                }
+            }
+            //
+
+            ctx.fillStyle = flash?player.color: "#0ff8";
+            ctx.fillRect(startPlat.x-camX, startPlat.y, startPlat.w, startPlat.h);
+
+            plats.forEach(p => {
+                if (p.t === 3) {
+                    if (p.state === 0) {
+                        ctx.fillStyle = "#ff0000"; ctx.fillRect(p.x-camX, p.y, p.w, p.h); ctx.fillStyle = "#fff"; ctx.font = "16px Arial"; ctx.textAlign = "center"; ctx.fillText("Don't Touch", p.x+p.w/2-camX, p.y+14);
+                    } else if (p.state === 1) {
+                        ctx.fillStyle = "#ff5555"; ctx.fillRect(p.x-camX, p.y, p.w, p.h);
+                    } else if (p.state === 2) {
+                        ctx.fillStyle = "#ff000022"; ctx.fillRect(p.x-camX, p.y, p.w, p.h);
+                    }
+                } else {
+                    ctx.fillStyle = flash?player.color: "#0ff8"; ctx.fillRect(p.x-camX, p.y, p.w, p.h);
+                }
+            });
+
+            ctx.fillStyle = player.color;
+            ctx.fillRect(player.x-camX,
+                player.y,
+                player.s,
+                player.s);
+
+            for (let i = particles.length-1; i >= 0; i--) {
+                const d = particles[i]; d.x += d.vx; d.y += d.vy; d.a -= d.type === "dust"?0.04: 0.02;
+                ctx.fillStyle = `rgba(${hexToRgb(player.color)},${d.a})`; ctx.fillRect(d.x-camX, d.y, 4, 4);
+                if (d.a <= 0) particles.splice(i, 1);
+            }
+
+            document.getElementById("s").textContent = score;
+            document.getElementById("b").textContent = best;
+            document.getElementById("f").textContent = falls;
+
+            requestAnimationFrame(loop);
+        }
+        loop();
+
+        function hexToRgb(hex) {
+            hex = hex.replace("#", ""); const r = parseInt(hex.substring(0, 2), 16); const g = parseInt(hex.substring(2, 4), 16); const b = parseInt(hex.substring(4, 6), 16); return `${r},${g},${b}`;
+        }
+    </script>
+</body>
+</html>
